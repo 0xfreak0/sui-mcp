@@ -57,6 +57,12 @@
       "decimals": 9
     },
     {
+      "coin_type": "0x079e59bdc768130c8c5f0f4e1f4ce33380960af0699b1281ffbf52aedbcf20e2::kares::KARES",
+      "symbol": "KARES",
+      "name": "KARES",
+      "decimals": 9
+    },
+    {
       "coin_type": "0x07ab9ba99abd9af0d687ae55079601192be5a12d1a21c8c4cd9f1a17519111e0::emoji::EMOJI",
       "symbol": "Emoji",
       "name": "Sui Emoji",

@@ -3,7 +3,7 @@
  "source_url": "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN_ENHANCED.XML",
  "list": "OFAC Specially Designated Nationals (SDN) List",
  "data_as_of": "2026-11-23T00:00:00-05:00",
- "retrieved_at": "2026-11-23",
+ "retrieved_at": "2026-11-30",
  "total_digital_currency_addresses": 1082,
  "by_currency": {
   "XBT": 534,

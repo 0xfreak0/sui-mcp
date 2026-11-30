@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.30.1 (2026-11-30)
+
+### Data
+- **Data refresh.** `validator-labels.json` labels ~1; `coins.json` coins +1. Not reverified, kept as `stale`: disclosed-labels.json: allbridge-core.
+
 ## 1.30.0 (2026-11-25)
 
 `list_allowances` reads native allowances, and `get_transaction` names the funder of a spend made under one, so a delegated spend no longer reads as a stolen key. CCTP V2 burns get their own identity instead of the shared `8/0`, balances held in Permissioned Asset Standard accounts are reported, and ML-DSA-65 signers are named. `@mysten/sui` is 2.39.1, and the vendored Sui framework is `mainnet-v1.84.2`.

@@ -91,6 +91,8 @@ function mutations(text: string): Mutation[] {
 
 describe("diff of a semantic one-instruction change", () => {
   for (const { name, text } of FIXTURES) {
+    // CPU-bound: diffs every one-line mutant of a real module. ~2.5s alone,
+    // over the 5s default when the suite runs in parallel.
     it(`lists the changed function for every mutation of ${name}`, () => {
       const all = mutations(text);
       // Every kind the fixture can carry is exercised.
@@ -104,7 +106,7 @@ describe("diff of a semantic one-instruction change", () => {
         if (d.identical || !listed) missed.push(`${m.kind} in ${m.fn} at line ${m.at + 1}: ${m.lines.join(" / ").trim()}`);
       }
       expect(missed).toEqual([]);
-    });
+    }, 30_000);
   }
 
   it("covers each mutation kind across the fixtures", () => {

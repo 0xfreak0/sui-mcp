@@ -212,7 +212,9 @@ describe("allowanceSpends", () => {
   const found = (j: unknown) => ({ multiGetObjects: [{ address: ALLOWANCE, asMoveObject: { contents: { type: { repr: SUI_ALLOWANCE }, json: j } } }] });
 
   it("names the funder and sender and attaches the allowance's current state", async () => {
-    mockGqlQuery.mockResolvedValueOnce(found(json()));
+    // The fixture's default expiry is 2026-12-01, but readAllowances
+    // evaluates status at wall-clock now, so pin the expiry ahead of today.
+    mockGqlQuery.mockResolvedValueOnce(found(json({}, { expiration_timestamp_ms: String(Date.now() + 30 * DAY) })));
     const out = await allowanceSpends(W, SPENDER, true);
     const rows = out.allowance_spends as Array<Record<string, unknown>>;
     expect(rows[0]).toMatchObject({ allowance_id: ALLOWANCE, funder: FUNDER, sender: SPENDER, max_amount: "250", allowance_state: "read", sender_is_spender_now: true });

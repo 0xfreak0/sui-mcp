@@ -9,11 +9,11 @@ The current release is 1.30.1. Each release below links to its full entry in [CH
 
 Published versions are on npm as [`sui-analytics-mcp`](https://www.npmjs.com/package/sui-analytics-mcp). To check that an installed tarball was built by the project's CI, see [Verifying a release](/concepts/security/#verifying-a-release).
 
-## 1.30.1 (2026-11-30)
+## 1.30.1 (2026-12-02)
 
-Data refresh.
+Allowances in tracing and clustering.
 
-[Full entry](https://github.com/0xfreak0/sui-mcp/blob/main/CHANGELOG.md#1301-2026-11-30) · [GitHub release](https://github.com/0xfreak0/sui-mcp/releases/tag/v1.30.1)
+[Full entry](https://github.com/0xfreak0/sui-mcp/blob/main/CHANGELOG.md#1301-2026-12-02) · [GitHub release](https://github.com/0xfreak0/sui-mcp/releases/tag/v1.30.1)
 
 ## 1.30.0 (2026-11-25)
 

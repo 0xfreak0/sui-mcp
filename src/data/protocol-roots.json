@@ -568,6 +568,7 @@
     },
     "0xe74481697f432ddee8dd6f9bd13b9d0297a5b63d55f3db25c4d3b5d34dad85b7": {
       "signers": [
+        "0x1d0d7a115671936ecca59f1917624329535d804c3d93c7e95412ddf1000b084f",
         "0x37a8d55f29e5b4bdba0cb3fe0ba51a93db8c868fe0de649e1bf36bb42ea7d959",
         "0x69242cf0fa3b1c73adaf3450bcb510ba5f3a60ec5d9ad648b2676582b43f7e4a"
       ]

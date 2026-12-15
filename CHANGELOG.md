@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.30.3 (2026-12-15)
+
+### Data
+- **Data refresh.** `disclosed-labels.json` labels ~9; `guardians-blocklist.json` coins +2, counts ~1. Not reverified, kept as `stale`: disclosed-labels.json: allbridge-core.
+
 ## 1.30.2 (2026-12-07)
 
 ### Data

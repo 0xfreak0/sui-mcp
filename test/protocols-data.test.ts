@@ -30,6 +30,7 @@ const VALID_TYPES: ProtocolType[] = [
   "prediction_market",
   "nft",
   "launchpad",
+  "payments",
   "unknown",
 ];
 

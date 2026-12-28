@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Sui Agent Payments (x402) settlements.** `get_transaction` and `get_transactions` report each settlement in `agent_payments`, decoded from the spend-account and direct-payment events: rail, delegate payer, recipient, amount and coin, and on the spend-account rails the pool and grant that funded it. A refundable settlement also names its RefundVault, refund destination and release deadline, since the recipient has not necessarily received the coins. Balance changes alone miss the pool's debit, and on the refundable rail the whole payment. The package is registered as Sui Agent Payments (`payments`).
+
 ## 1.30.5 (2026-12-28)
 
 ### Data

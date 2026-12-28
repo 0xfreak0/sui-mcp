@@ -27,6 +27,7 @@ export type ProtocolType =
   | "prediction_market"
   | "nft"
   | "launchpad"
+  | "payments"
   /** Resolved from the Move Registry at runtime; category is not known. */
   | "unknown";
 

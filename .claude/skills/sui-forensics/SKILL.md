@@ -585,6 +585,28 @@ app's own package.
   `list_allowances` gives. `identify_address` lists granted allowances as
   `allowances_granted`.
 
+## Agent Payments (x402)
+
+Sui Agent Payments settles an agent's API purchases on chain; the x402
+exchange with the service is off chain. An owner funds a spend-account pool
+and grants a delegate key a budget, a per-payment cap and an expiry. The
+delegate signs each payment; the owner signs none of them.
+
+- **Balance changes under-report these payments.** A spend-account payment
+  credits the recipient with no matching debit (the pool object paid), and a
+  refundable one moves the coins into a RefundVault with no balance change
+  beyond gas. `get_transaction` and `get_transactions` decode the settlement
+  events in `agent_payments`, naming the pool, grant, delegate and recipient.
+  Do not read a missing debit as money from nowhere, or a refundable
+  settlement as the recipient having been paid: the vault releases after its
+  refund window, and a refund returns the coins to `refund_to`.
+- **The direct rail is an ordinary debit.** `rail: "direct"` paid from the
+  payer's own balance, so balance changes show both sides; the event is what
+  marks it as an agent payment.
+- **Granting is not consent to every purchase**, as with allowances. The
+  grant bounds how much the delegate can spend and on what terms; whether the
+  owner meant it to buy a given service is answered off chain.
+
 ## Exploit transactions and incident losses
 
 `analyze_attack_tx` breaks down one transaction; `summarize_incident_losses`

@@ -595,6 +595,10 @@
     "0x853e125caee695cfc9916adb4302df8913aae1ab1ad9ee2c277d43acf5491924": {
       "name": "yolo.casa",
       "type": "dex"
+    },
+    "0x7a7f42731c1013e67695c258a25a9fe4152a001c4c98d5fe141c30974387e90e": {
+      "name": "Sui Agent Payments",
+      "type": "payments"
     }
   }
 }

@@ -40,6 +40,7 @@ import {
 import { commandInputIndices, eventCommands, objectMatcher } from "../utils/command-attribution.js";
 import { gasSource, readAddressBalanceOps, readFundsWithdrawals } from "../utils/address-balance.js";
 import { allowanceSpends } from "../utils/allowance-spend.js";
+import { agentPayments } from "../utils/agent-payments.js";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { protoValueToJson } from "../utils/proto.js";
 import { describeWindow, resolveWindow } from "../utils/checkpoint-time.js";
@@ -270,7 +271,7 @@ function placesOrder(eventType: string | undefined, json: unknown): boolean {
 export function registerTransactionTools(server: McpServer) {
   server.tool(
     "get_transaction",
-    "Read one Sui transaction's sender, status, gas, balance changes, decoded actions and event fields; no hand-written GraphQL is needed to read event values. It identifies protocols from calls and events (including wrappers), and unnamed packages by their curated publishing key; protocols_unchecked marks unread publishers. It shows address-balance deposits and withdrawals, requested withdrawals and gas source; non-sender object deliveries (coins separately when no other object moved); sender-owned capabilities mutated without transfer; and router coin round trips with cost from pool events, or null with a reason. High-bit u256 event numbers get signed readings; full detail also gives two's-complement readings of high-bit u64/u128/u256 pure values. Use detail:'full' for inputs with declared types and object versions, resolved command arguments and Result origins, and every changed object's ID, type and version by kind. Summary may fold or cap event rows past ~20k chars, retaining events emitted by called non-framework packages; omitted reports reductions. Full detail lists all events in pages: follow events_page.next_call. For command-only or pre-sign inspection use decode_ptb; for exploit profit, state deltas and anomaly leads use analyze_attack_tx.",
+    "Read one Sui transaction's sender, status, gas, balance changes, decoded actions and event fields; no hand-written GraphQL is needed to read event values. It identifies protocols from calls and events (including wrappers), and unnamed packages by their curated publishing key; protocols_unchecked marks unread publishers. It shows address-balance deposits and withdrawals, requested withdrawals and gas source; Sui Agent Payments (x402) settlements in agent_payments, naming the pool, grant and delegate that paid when balance changes show no debit; non-sender object deliveries (coins separately when no other object moved); sender-owned capabilities mutated without transfer; and router coin round trips with cost from pool events, or null with a reason. High-bit u256 event numbers get signed readings; full detail also gives two's-complement readings of high-bit u64/u128/u256 pure values. Use detail:'full' for inputs with declared types and object versions, resolved command arguments and Result origins, and every changed object's ID, type and version by kind. Summary may fold or cap event rows past ~20k chars, retaining events emitted by called non-framework packages; omitted reports reductions. Full detail lists all events in pages: follow events_page.next_call. For command-only or pre-sign inspection use decode_ptb; for exploit profit, state deltas and anomaly leads use analyze_attack_tx.",
     {
       digest: z.string().describe("Transaction digest (Base58)"),
       max_event_field_bytes: numArg()
@@ -727,6 +728,17 @@ export function registerTransactionTools(server: McpServer) {
             }
           : {}),
         ...(await allowanceSpentP),
+        // An Agent Payments settlement moves coins out of a pool object, so
+        // balance_changes alone miss the debit — and on the refundable rail
+        // the whole payment. Read from the settlement events, whose fields
+        // were fetched above; a field cap leaves them unread, not absent.
+        ...agentPayments(
+          rawEvents.map((e: GrpcTypes.Event, i: number) => ({
+            type: e.eventType,
+            json: parsedUsable ? parsed![i].json : undefined,
+          })),
+          succeeded,
+        ),
         ...(authorization.length ? { authorization } : {}),
         ...(signers.signer_is_sender === false
           ? {
@@ -1028,6 +1040,10 @@ export function registerTransactionTools(server: McpServer) {
               ...tx,
               move_call_count: t.move_calls.length,
               protocols: protocolsFor(t),
+              ...agentPayments(
+                t.events.map((e) => ({ type: e.type, json: e.parsed })),
+                t.status === "success",
+              ),
               object_transfer_count: transfers.length,
               created_for_count: delivered.length,
               ...(transfers.length ? { object_transfers: transfers.map(movementOut) } : {}),

@@ -1,7 +1,7 @@
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { gqlQuery } from "../clients/graphql.js";
 import { resolveWindow } from "./checkpoint-time.js";
-import { fetchPackageVersions, resolveEventTypeFilter } from "./package-versions.js";
+import { fetchPackageVersions } from "./package-versions.js";
 import { BALANCE_CHANGES_SELECTION, EVENTS_SELECTION, completeTxConnections, type GqlConnection, type GqlEventNode } from "./tx-connections.js";
 import type { GqlBalanceChangeNode } from "./gql-adapters.js";
 import { accountBuy, isLaunchPoolEvent, launchPoolSwap, type LaunchPool, type LaunchBuy, type LaunchChange, type LaunchEvent } from "./launch-accounting.js";
@@ -10,11 +10,21 @@ import { netGas, type GqlGasSummary } from "./trace-read.js";
 import { isSponsorGasChange, isSuiCoinType } from "./sponsor-gas.js";
 import { clearsDustFloor } from "./funding.js";
 import { poolOfEvent, typeArgsOf } from "./attack-analysis.js";
+import { baseType } from "./object-flow.js";
 import { lookupProtocol } from "../protocols/registry.js";
 
 export const SUIPUMP = "0xb205fea41ccedac051bc66498e6ca68cb802c4a6ea06da12e524bed09c80d9b0";
 export const LAUNCHPAD_ADAPTERS = [{ root: SUIPUMP, name: "SuiPump", module: "bonding_curve", buy: "TokensPurchased", sell: "TokensSold", create: "CurveCreated", graduation: "Graduated", coinField: "curve_id", referralField: "referral" }] as const;
-const EVENT_QUERY = `query($type:String!,$afterCp:UInt53!,$beforeCp:UInt53!,$after:String){ events(filter:{type:$type,afterCheckpoint:$afterCp,beforeCheckpoint:$beforeCp},first:50,after:$after){nodes{contents{type{repr} json} timestamp transaction{digest}}pageInfo{hasNextPage endCursor}}}`;
+/**
+ * A curve's own transactions. The launchpad's events carry the curve in a
+ * field rather than in their type, and the service has no field filter, so an
+ * `events(filter: {type})` walk returns EVERY curve's trades and the curve is
+ * matched after the read: on a busy ten minutes the page budget is spent on
+ * other launches and the buyer set comes back a prefix of itself. Filtering
+ * on the curve as an affected object moves that selection into the service,
+ * so every page read is this launch's traffic.
+ */
+const CURVE_TRADES_QUERY = `query($id:SuiAddress!,$afterCp:UInt53!,$beforeCp:UInt53!,$after:String){transactions(filter:{affectedObject:$id,afterCheckpoint:$afterCp,beforeCheckpoint:$beforeCp},first:50,after:$after){nodes{digest effects{status timestamp ${EVENTS_SELECTION}}}pageInfo{hasNextPage endCursor}}}`;
 const CURVE_QUERY = `query($type:String!){objects(filter:{type:$type},first:2){nodes{address asMoveObject{contents{type{repr} json}}}pageInfo{hasNextPage endCursor}}}`;
 const CREATION_QUERY = `query($id:SuiAddress!){objectVersions(address:$id,first:1){nodes{previousTransaction{digest sender{address} effects{timestamp checkpoint{sequenceNumber} events(first:50){nodes{contents{type{repr} json}}pageInfo{hasNextPage}}}}}}}`;
 const TOKEN_QUERY = `query($coin:String!){coinMetadata(coinType:$coin){symbol decimals supply}}`;
@@ -25,8 +35,6 @@ const PAYERS_QUERY = `query($address:SuiAddress!,$afterCp:UInt53!,$beforeCp:UInt
 /** Pages of an address's newest transactions read for its distinct payers. */
 const PAYER_PAGES = 20;
 
-interface EventNode { contents?: { type?: { repr: string }; json?: Record<string, unknown> }; timestamp?: string; transaction?: { digest: string } }
-interface EventPage { events: { nodes: EventNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } }
 interface TxNode { digest: string; sender?: { address: string }; gasInput?: { gasSponsor?: { address: string } }; effects?: { status: string; timestamp: string; checkpoint?: { sequenceNumber: number }; gasEffects?: { gasSummary?: GqlGasSummary | null } | null; balanceChanges?: GqlConnection<GqlBalanceChangeNode>; events?: GqlConnection<GqlEventNode> } }
 interface TxPage { transactions: { nodes: TxNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } }
 export interface LaunchTx { digest: string; sender: string | null; sponsor: string | null; timestamp: string; checkpoint: number | null; status: string | null; gas: bigint | null; changes: LaunchChange[]; events: Array<{ type: string; data: Record<string, unknown> }>; complete: boolean }
@@ -55,30 +63,66 @@ export async function readLaunchOrigin(coinType: string) {
  return { curve_id: curve.address, creator: address(created.sender.address)!, creation_tx: created.digest, created_at: created.effects.timestamp, created_checkpoint: created.effects.checkpoint?.sequenceNumber ?? null, graduated: curve.asMoveObject?.contents?.json?.graduated === true, graduation_target: typeof target === "string" || typeof target === "number" ? target : null, pool_id: curve.asMoveObject?.contents?.json?.pool_id ?? null, token: { symbol: metadata.coinMetadata?.symbol ?? null, decimals: metadata.coinMetadata?.decimals ?? null, total_supply_raw: metadata.coinMetadata?.supply ?? null }, defining_package: SUIPUMP, versions: versions.map((v) => v.address) };
 }
 
+/**
+ * Does this event type name one of the launchpad's own `module::Struct`?
+ *
+ * An event's type carries the package version that DEFINED its struct, so one
+ * resolved type filter covers only the versions sharing that definition. A
+ * lineage that redefines the struct on an upgrade emits under several types,
+ * and a buyer set is complete across upgrades only when each counts.
+ *
+ * The package is still checked against the lineage. Any package can publish a
+ * `bonding_curve::TokensPurchased` naming someone else's curve, and that is
+ * not this launchpad's trade.
+ */
+export function isLaunchpadEvent(type: string, module: string, field: string, lineage: ReadonlySet<string>): boolean {
+  const parts = baseType(type).split("::");
+  if (parts.length !== 3) return false;
+  const [pkg, mod, name] = parts as [string, string, string];
+  return mod === module && name === field && lineage.has(pkg);
+}
+
 export async function readLaunchEvents(kind: "buy" | "sell" | "graduation", from: string, to: string, curve: string, maxPages: number): Promise<LaunchScan<LaunchEvent & { kind: string }>> {
   const field = kind === "buy" ? "TokensPurchased" : kind === "sell" ? "TokensSold" : "Graduated";
-  const type = (await resolveEventTypeFilter(`${SUIPUMP}::bonding_curve::${field}`)).filter;
+  const versions = await fetchPackageVersions(SUIPUMP);
+  if (!versions?.length) throw new Error("SuiPump's curated package lineage could not be read.");
+  const lineage = new Set(versions.map((v) => normalizeSuiAddress(v.address)));
   const window = await resolveWindow(from, to);
   if (window.after?.checkpoint == null || window.before?.checkpoint == null) throw new Error("A closed checkpoint range is needed for launch events.");
   let cursor: string | undefined;
   const rows: Array<LaunchEvent & { kind: string }> = [];
   let reads = 0;
   let complete = false;
+  let unread = 0;
   while (reads < maxPages) {
-    const page = (await gqlQuery<EventPage>(EVENT_QUERY, { type, afterCp: window.after.checkpoint, beforeCp: window.before.checkpoint, after: cursor })).events;
+    const page = (await gqlQuery<TxPage>(CURVE_TRADES_QUERY, { id: curve, afterCp: window.after.checkpoint, beforeCp: window.before.checkpoint, after: cursor })).transactions;
     reads++;
-    for (const node of page.nodes) {
-      const data = node.contents?.json;
-      if (value(data, "curve_id") !== curve || !node.transaction?.digest || !node.timestamp) continue;
-      const buyer = value(data, kind === "buy" ? "buyer" : "seller") ?? "";
-   rows.push({ digest: node.transaction.digest, timestamp: node.timestamp, buyer: address(buyer) ?? "", buyer_basis: kind === "buy" ? "event_signer_unverified" : undefined, curve_id: curve, sui_in: value(data, kind === "buy" ? "sui_in" : "sui_out") ?? "0", tokens_out: value(data, kind === "buy" ? "tokens_out" : "tokens_in") ?? "0", referral: address(value(data, "referral")), kind });
+    const eventPages = await Promise.all(page.nodes.map(tx => tx.effects?.status === "SUCCESS" && tx.effects.events?.pageInfo?.hasNextPage ? fetchEventJson(tx.digest) : undefined));
+    for (const [index, tx] of page.nodes.entries()) {
+      // A Move abort reverts every effect but the gas charge, so a failed
+      // transaction emitted no event and is not a missing read.
+      if (tx.effects?.status === "FAILURE") continue;
+      if (tx.effects?.status !== "SUCCESS" || !tx.effects.timestamp) { unread++; continue; }
+      const parsed = eventPages[index] === undefined ? tx.effects.events?.nodes.map(e => ({ type: e.contents?.type?.repr, json: e.contents?.json })) : eventPages[index];
+      if (!parsed) { unread++; continue; }
+      for (const event of parsed) {
+        if (!event.type || !isLaunchpadEvent(event.type, "bonding_curve", field, lineage)) continue;
+        // The event is the launchpad's and its fields did not decode; silently
+        // dropping it would understate the buyer set.
+        if (!event.json || typeof event.json !== "object") { unread++; continue; }
+        const data = event.json as Record<string, unknown>;
+        if (value(data, "curve_id") !== curve) continue;
+        const buyer = value(data, kind === "buy" ? "buyer" : "seller") ?? "";
+        rows.push({ digest: tx.digest, timestamp: tx.effects.timestamp, buyer: address(buyer) ?? "", buyer_basis: kind === "buy" ? "event_signer_unverified" : undefined, curve_id: curve, sui_in: value(data, kind === "buy" ? "sui_in" : "sui_out") ?? "0", tokens_out: value(data, kind === "buy" ? "tokens_out" : "tokens_in") ?? "0", referral: address(value(data, "referral")), kind });
+      }
     }
     if (!page.pageInfo.hasNextPage) { complete = true; cursor = undefined; break; }
-    const next = page.pageInfo.endCursor;
-    if (!isContinuation(next, cursor)) break;
-    cursor = next!;
+    if (!isContinuation(page.pageInfo.endCursor, cursor)) break;
+    cursor = page.pageInfo.endCursor!;
   }
-  return { rows, complete, reads, next_cursor: cursor ?? null };
+  // An undecoded event of this curve leaves the set short, so the scan is no
+  // more complete than its reads.
+  return { rows, complete: complete && unread === 0, reads, next_cursor: cursor ?? null };
 }
 
 const convert = (rows: GqlBalanceChangeNode[]): LaunchChange[] => rows.flatMap((r) => r.owner?.address && r.coinType?.repr && r.amount != null ? [{ address: normalizeSuiAddress(r.owner.address), coin_type: r.coinType.repr, amount: BigInt(r.amount) }] : []);

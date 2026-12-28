@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  scoreLaunch,
+import { buyerCapPriority, scoreLaunch,
   type LaunchBuyer,
   type LaunchDestination,
   type LaunchScoringInput,
-  type LaunchScoringResult,
-} from "../src/utils/launch-scoring.js";
+  type LaunchScoringResult, } from "../src/utils/launch-scoring.js";
 import { pageAt } from "../src/utils/output-cap.js";
 
 const CREATOR = "0xc000";
@@ -763,5 +761,25 @@ describe("launch pairwise scoring", () => {
       offset = page.next;
     }
     expect(recovered).toEqual(rows);
+  });
+});
+
+describe("buyerCapPriority", () => {
+  it("keeps a flagged buyer above one with no edge", () => {
+    // A launch's only coordination finding must not fall out of the default
+    // view while unrelated buyers stay in it.
+    expect(buyerCapPriority("micro_cluster", true)).toBeGreaterThan(buyerCapPriority("unclustered", true));
+    expect(buyerCapPriority("core", true)).toBeGreaterThan(buyerCapPriority("micro_cluster", true));
+  });
+
+  it("keeps a flagged buyer above an unread one of a lower status", () => {
+    expect(buyerCapPriority("micro_cluster", true)).toBeGreaterThan(buyerCapPriority("unclustered", false));
+    expect(buyerCapPriority("core", true)).toBeGreaterThan(buyerCapPriority("micro_cluster", false));
+  });
+
+  it("lifts incomplete coverage within one status", () => {
+    // A buyer that could not be read is not a buyer that was cleared.
+    expect(buyerCapPriority("unclustered", false)).toBeGreaterThan(buyerCapPriority("unclustered", true));
+    expect(buyerCapPriority("core", false)).toBeGreaterThan(buyerCapPriority("core", true));
   });
 });

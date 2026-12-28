@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buyerCapPriority, scoreLaunch,
+import {
+  buyerCapPriority,
+  scoreLaunch,
   type LaunchBuyer,
   type LaunchDestination,
   type LaunchScoringInput,
-  type LaunchScoringResult, } from "../src/utils/launch-scoring.js";
+  type LaunchScoringResult,
+} from "../src/utils/launch-scoring.js";
 import { pageAt } from "../src/utils/output-cap.js";
 
 const CREATOR = "0xc000";

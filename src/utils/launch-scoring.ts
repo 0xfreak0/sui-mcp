@@ -200,13 +200,6 @@ function launchAsset(asset: string): asset is "sui" | "token" {
 }
 
 /**
- * Scores each pair independently, then connects only pairs scoring at least six.
- * A core component additionally needs a shared eligible destination on one of
- * its qualifying pairs. A creator can enter via a destination shared with two
- * buyers that the creator directly paid: +3 shared destination and +3 creator
- * linkage. This does not treat a payment to the destination as a payment to a buyer.
- */
-/**
  * Rank for the capped default view of `discovered_buyers`, highest first.
  *
  * A `micro_cluster` buyer is a qualified coordination finding, so it outranks
@@ -221,6 +214,13 @@ export function buyerCapPriority(status: string, coverageComplete: boolean): num
   return flagged + (coverageComplete ? 0 : 1);
 }
 
+/**
+ * Scores each pair independently, then connects only pairs scoring at least six.
+ * A core component additionally needs a shared eligible destination on one of
+ * its qualifying pairs. A creator can enter via a destination shared with two
+ * buyers that the creator directly paid: +3 shared destination and +3 creator
+ * linkage. This does not treat a payment to the destination as a payment to a buyer.
+ */
 export function scoreLaunch(input: LaunchScoringInput): LaunchScoringResult {
  const buyerAddresses = new Set(input.buyers.map((b) => b.address));
  const destinationByAddress = new Map(input.destinations.map((d) => [d.address, d]));

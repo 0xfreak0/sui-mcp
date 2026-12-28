@@ -1,7 +1,7 @@
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { describe, expect, it } from "vitest";
 import { accountBuy, accountBuyer, launchPoolSwap, ownerForwards, tradeLegs, separateRebuys, sumRaw, isSuiPumpReferralFee, reconcileLaunchWindow, type LaunchLedgerTx, type LaunchPool } from "../src/utils/launch-accounting.js";
-import { payersIn, poolBuysIn } from "../src/utils/launch-read.js";
+import { isLaunchpadEvent, payersIn, poolBuysIn } from "../src/utils/launch-read.js";
 
 const sui = "0x2::sui::SUI";
 const SUI = 1_000_000_000n;
@@ -271,4 +271,47 @@ describe("launch event-first accounting", () => {
     expect([...payers].sort()).toEqual(["0xa1", "0xa2", "0xa3"].map((a) => normalizeSuiAddress(a)));
   });
 
+});
+
+describe("isLaunchpadEvent", () => {
+  // Two versions of one lineage, written short and padded the way the chain
+  // and a fixture each spell them.
+  const v1 = normalizeSuiAddress("0xb205");
+  const v2 = normalizeSuiAddress("0xc0ffee");
+  const lineage = new Set([v1, v2]);
+  const match = (type: string) => isLaunchpadEvent(type, "bonding_curve", "TokensPurchased", lineage);
+
+  it("matches every version of the lineage that defines the event", () => {
+    // An event's type carries the version that DEFINED its struct, so a single
+    // resolved type filter sees only the versions sharing one definition. A
+    // buyer set is complete across upgrades only if each defining version
+    // counts.
+    expect(match(`${v1}::bonding_curve::TokensPurchased`)).toBe(true);
+    expect(match(`${v2}::bonding_curve::TokensPurchased`)).toBe(true);
+  });
+
+  it("matches a short address against the padded lineage", () => {
+    expect(match("0xb205::bonding_curve::TokensPurchased")).toBe(true);
+  });
+
+  it("refuses the same event name from outside the lineage", () => {
+    // Any package can publish a bonding_curve::TokensPurchased naming someone
+    // else's curve. That is not the launchpad's trade.
+    expect(match(`${normalizeSuiAddress("0xdead")}::bonding_curve::TokensPurchased`)).toBe(false);
+  });
+
+  it("refuses another module or struct of the same package", () => {
+    expect(match(`${v1}::bonding_curve::TokensSold`)).toBe(false);
+    expect(match(`${v1}::router::TokensPurchased`)).toBe(false);
+  });
+
+  it("reads a type carrying type arguments", () => {
+    expect(match(`${v1}::bonding_curve::TokensPurchased<${token}>`)).toBe(true);
+  });
+
+  it("refuses a type that is not a struct path", () => {
+    expect(match("not a type")).toBe(false);
+    expect(match(`${v1}::bonding_curve`)).toBe(false);
+    expect(match(`${v1}::bonding_curve::TokensPurchased::extra`)).toBe(false);
+  });
 });

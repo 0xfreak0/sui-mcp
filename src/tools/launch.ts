@@ -18,7 +18,7 @@ import { errorResult } from "../utils/errors.js";
 import { readLaunchEvents, readLaunchPoolBuys, readLaunchPool, readLaunchHistory, readEarlyLaunchHistory, readLaunchOrigin, probeLaunchPayers, matchBuy, type LaunchTx, type LaunchScan } from "../utils/launch-read.js";
 import { sumRaw, decimalAmount, isSuiPumpReferralFee, tradeLegs, ownerForwards, accountBuyer, type BuyerAccount, type LaunchBuy, type LaunchPool } from "../utils/launch-accounting.js";
 import { fetchEventJson } from "../utils/event-json.js";
-import { scoreLaunch, type LaunchBuyer, type LaunchDestination, type LaunchFirstFunding, type LaunchFunding, type LaunchMemberPathEdge, type LaunchPayment, type LaunchSignal, type LaunchTransfer } from "../utils/launch-scoring.js";
+import { buyerCapPriority, scoreLaunch, type LaunchBuyer, type LaunchDestination, type LaunchFirstFunding, type LaunchFunding, type LaunchMemberPathEdge, type LaunchPayment, type LaunchSignal, type LaunchTransfer } from "../utils/launch-scoring.js";
 import { netGas, type GqlGasSummary } from "../utils/trace-read.js";
 import { buyerReceivedLaunchCoin, creatorPaid, creatorPaidCoins, creatorPaymentTotals, firstFundingUnavailableReason, launchAccountingComplete, launchTopup, launchTotalsPartial, uniqueCreatorPayments, SUI_LAUNCH_TYPE } from "../utils/launch-evidence.js";
 import { DEFAULT_NETWORK, getNetwork } from "../config.js";
@@ -610,7 +610,7 @@ export function registerLaunchTools(server: McpServer) {
    caps.discovered_buyers = {
      budget: 10_000,
      rank: (a, b) => {
-      const priority = (row: typeof resultBuyers[number]) => (row.status === "core" ? 2 : 0) + (!row.coverage.complete ? 1 : 0);
+      const priority = (row: typeof resultBuyers[number]) => buyerCapPriority(row.status, row.coverage.complete);
       return priority(b as typeof resultBuyers[number]) - priority(a as typeof resultBuyers[number]);
      },
      brief: (row) => { const buyer = row as { address: string; status: string; cluster_id: number | null }; return { address: buyer.address, status: buyer.status, cluster_id: buyer.cluster_id }; },

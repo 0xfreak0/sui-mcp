@@ -200,6 +200,21 @@ function launchAsset(asset: string): asset is "sui" | "token" {
 }
 
 /**
+ * Rank for the capped default view of `discovered_buyers`, highest first.
+ *
+ * A `micro_cluster` buyer is a qualified coordination finding, so it outranks
+ * a buyer with no edge at all: ranking it level with `unclustered` let a
+ * launch's only flagged rows fall out of the default view while unrelated
+ * buyers stayed, and the response then read as a launch with nothing in it.
+ * Incomplete coverage still lifts a row within its status, since a buyer that
+ * could not be read is not a buyer that was cleared.
+ */
+export function buyerCapPriority(status: string, coverageComplete: boolean): number {
+  const flagged = status === "core" ? 4 : status === "micro_cluster" ? 2 : 0;
+  return flagged + (coverageComplete ? 0 : 1);
+}
+
+/**
  * Scores each pair independently, then connects only pairs scoring at least six.
  * A core component additionally needs a shared eligible destination on one of
  * its qualifying pairs. A creator can enter via a destination shared with two

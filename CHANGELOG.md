@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.30.5 (2026-12-28)
+
+### Data
+- **Data refresh.** `validator-labels.json` labels ~1. Not reverified, kept as `stale`: disclosed-labels.json: okx, disclosed-labels.json: allbridge-core.
+
 ## 1.30.4 (2026-12-21)
 
 ### Data
